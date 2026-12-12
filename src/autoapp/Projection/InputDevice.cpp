@@ -54,9 +54,9 @@ InputDevice::InputDevice(asio::io_service &ioService,
       {KEY_M, ButtonCode::SCROLL_WHEEL},
       {KEY_E, ButtonCode::MEDIA}
   };
-  audioManager->registerFocusCallback([this](aasdk::messenger::ChannelId channelId,
+  audioFocusCallbackId_ = audioManager->registerFocusCallback([this](aasdk::messenger::ChannelId channelId,
                                              aasdk::proto::enums::AudioFocusState_Enum focus){this->audio_focus(channelId, focus);});
-  videoManger->registerFocus([this](bool focus){this->video_focus(focus);});
+  videoFocusCallbackId_ = videoManger->registerFocus([this](bool focus){this->video_focus(focus);});
 }
 
 void InputDevice::audio_focus(aasdk::messenger::ChannelId channel_id, aasdk::proto::enums::AudioFocusState_Enum state) {
@@ -185,6 +185,14 @@ void InputDevice::stop() {
 
   LOG(INFO) << "[InputDevice] stop.";
   eventHandler_ = nullptr;
+  if (audioFocusCallbackId_ >= 0) {
+    audioManager->unregisterFocusCallback(audioFocusCallbackId_);
+    audioFocusCallbackId_ = -1;
+  }
+  if (videoFocusCallbackId_ >= 0) {
+    videoManger->unregisterFocus(videoFocusCallbackId_);
+    videoFocusCallbackId_ = -1;
+  }
 
   libevdev_uinput_destroy(ui_dev);
   libevdev_grab(touch_dev, LIBEVDEV_UNGRAB);

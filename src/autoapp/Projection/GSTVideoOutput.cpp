@@ -4,6 +4,8 @@
 #include <easylogging++.h>
 #include <spawn.h>
 #include <regex>
+#include <csignal>
+#include <sys/wait.h>
 
 namespace autoapp::projection {
 
@@ -35,10 +37,10 @@ void GSTVideoOutput::spawn_gst() {
   char *const launch[] = {
       (char *) "sh",
       (char *) "-c",
-      (char *) "gst-launch fdsrc fd=0 timeout=1000 do-timestamp=true ! queue " \
+      (char *) "exec gst-launch fdsrc fd=0 timeout=1000 do-timestamp=true ! queue " \
       "! capsfilter caps=video/x-h264,framerate=30 " \
       "! vpudec low-latency=true framedrop=true framedrop-level-mask=0x200 frame-plus=2 "\
-      "!  mfw_v4lsink name=aavideo 2>&1",
+      "!  mfw_v4lsink name=aavideo > /tmp/aa-gst.log 2>&1",
       nullptr};
 
   char *const environment[] = {
@@ -59,8 +61,8 @@ void GSTVideoOutput::spawn_gst() {
       if (posix_spawn_file_actions_adddup2(&file_actions, p_stdout[1], 1) == 0) {
         if (posix_spawn(&gstpid, "/bin/sh", &file_actions, nullptr, launch, environment) == 0) {
           posix_spawn_file_actions_destroy(&file_actions);
-          fcntl(p_stdin[1], F_SETFD, 0);
-          fcntl(p_stdout[0], F_SETFD, 0);
+          // keep FD_CLOEXEC on the parent's pipe ends: otherwise every later child (including the next
+          // gst-launch) inherits them and the old pipeline never sees EOF on its stdin
           close(p_stdout[1]);
           close(p_stdin[0]);
           return;
@@ -118,11 +120,32 @@ void GSTVideoOutput::write(__attribute__((unused)) uint64_t timestamp,
 
 void GSTVideoOutput::stop() {
   if (gstpid != -1) {
-    kill(gstpid, SIGTERM);
+    pid_t pid = gstpid;
     gstpid = -1;
+    // 1. end of stream: gst-launch sees EOF on fdsrc
     close(p_stdin[1]);
-    if(sd != nullptr) {
+    // 2. graceful shutdown: gst-launch sets the pipeline to NULL and releases /dev/video17 and the VPU,
+    //    so the backup camera (v4lcapture) can use the video output again
+    kill(pid, SIGINT);
+    int status;
+    bool exited = false;
+    for (int i = 0; i < 20 && !exited; i++) {  // up to 1 s
+      if (waitpid(pid, &status, WNOHANG) == pid) {
+        exited = true;
+      } else {
+        usleep(50000);
+      }
+    }
+    // 3. last resort - never leave an orphaned pipeline holding the video output
+    if (!exited) {
+      LOG(INFO) << "[GSTVideoOutput] gst-launch did not stop, killing";
+      kill(pid, SIGKILL);
+      waitpid(pid, &status, 0);
+    }
+    if (sd != nullptr) {
       sd->close();
+    } else {
+      close(p_stdout[0]);
     }
   }
 }

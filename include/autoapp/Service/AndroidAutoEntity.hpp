@@ -82,6 +82,7 @@ class AndroidAutoEntity
   ServiceList serviceList_;
   IPinger::Pointer pinger_;
   IAndroidAutoEntityEventHandler *eventHandler_;
+  int audioFocusCallbackId_ = -1;
   IPlatform::Pointer device;
 };
 

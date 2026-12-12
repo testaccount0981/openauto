@@ -59,6 +59,8 @@ class InputDevice : public IInputDevice {
   asio::io_service::strand strand_;
   IAudioManager::Pointer audioManager;
   IVideoManager::Pointer videoManger;
+  int audioFocusCallbackId_ = -1;
+  int videoFocusCallbackId_ = -1;
   IInputDeviceEventHandler *eventHandler_;
   std::mutex mutex_;
   int touch_fd = -1, kbd_fd = -1;

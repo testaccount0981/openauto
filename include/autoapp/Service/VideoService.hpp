@@ -68,6 +68,7 @@ class VideoService
   projection::IVideoOutput::Pointer videoOutput_;
   int32_t session_;
   IVideoManager::Pointer videoManager;
+  int focusCallbackId_ = -1;
 
 };
 

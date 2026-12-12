@@ -56,7 +56,7 @@ void AndroidAutoEntity::start(IAndroidAutoEntityEventHandler &eventHandler) {
     std::for_each(serviceList_.begin(), serviceList_.end(), [](IService::Pointer &service) { service->start(); });
     this->schedulePing();
 
-    device->audioManager->registerFocusCallback([this](aasdk::messenger::ChannelId channelId,
+    audioFocusCallbackId_ = device->audioManager->registerFocusCallback([this](aasdk::messenger::ChannelId channelId,
                                                        aasdk::proto::enums::AudioFocusState_Enum focus) {
       this->onAudioFocusResponse(channelId,
                                  focus);
@@ -76,6 +76,10 @@ void AndroidAutoEntity::stop() {
 
     try {
       eventHandler_ = nullptr;
+      if (audioFocusCallbackId_ >= 0) {
+        device->audioManager->unregisterFocusCallback(audioFocusCallbackId_);
+        audioFocusCallbackId_ = -1;
+      }
       std::for_each(serviceList_.begin(), serviceList_.end(), [](IService::Pointer &service) { service->stop(); });
       pinger_->cancel();
       messenger_->stop();

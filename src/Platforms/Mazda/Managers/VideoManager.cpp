@@ -7,14 +7,22 @@ VideoManager::VideoManager(std::shared_ptr<DBus::Connection> session_connection)
 }
 
 void VideoManager::DisplayMode(uint32_t DisplayMode) {
-  currentDisplayMode = (bool) DisplayMode;
-  // currentDisplayMode != 0 means backup camera wants the screen
-  if ((bool) DisplayMode) {
+  // DisplayMode != 0 means the backup camera wants the screen
+  bool cameraActive = DisplayMode != 0;
+  if (cameraActive == currentDisplayMode) {
+    return; // repeated signal - nothing changed
+  }
+  currentDisplayMode = cameraActive;
+  if (cameraActive) {
+    // remember whether Android Auto was on screen, and only then give the screen away
+    restoreAfterCamera = hasFocus;
     if (hasFocus) {
-      waitsForFocus = true;
+      releaseFocus();
     }
-    releaseFocus();
-  } else {
+  } else if (restoreAfterCamera) {
+    // camera finished - return to Android Auto only if it was shown before reversing
+    restoreAfterCamera = false;
+    waitsForFocus = true;
     requestFocus();
   }
 }
@@ -22,8 +30,8 @@ void VideoManager::DisplayMode(uint32_t DisplayMode) {
 void VideoManager::requestFocus() {
   if(gui) {
     if (currentDisplayMode) {
-      // we can safely exit - backup camera will notice us when we finish; and we request focus back
-      waitsForFocus = true;
+      // backup camera is on screen - show Android Auto when it finishes
+      restoreAfterCamera = true;
       return;
     }
     if (waitsForFocus) {

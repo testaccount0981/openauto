@@ -1,4 +1,5 @@
 #pragma once
+#include <map>
 
 #include <vector>
 #include <autoapp/Managers/IManager.hpp>
@@ -21,7 +22,8 @@ class IAudioManager: public IManager{
   };
 
  private:
-  std::vector<focusCallback> focusCallbacks;
+  std::map<int, focusCallback> focusCallbacks;
+  int nextFocusCallbackId = 0;
 
  public:
   IAudioManager() = default;
@@ -42,16 +44,25 @@ class IAudioManager: public IManager{
 
   /// Register callback for audio focus changes
   /// \param callback function to be called on audio focus changes
-  void registerFocusCallback(const focusCallback &callback) {
-    focusCallbacks.emplace_back(callback);
+  /// \return identifier to pass to unregisterFocusCallback()
+  int registerFocusCallback(const focusCallback &callback) {
+    int id = nextFocusCallbackId++;
+    focusCallbacks.emplace(id, callback);
+    return id;
+  };
+
+  /// Unregister a callback registered with registerFocusCallback()
+  void unregisterFocusCallback(int id) {
+    focusCallbacks.erase(id);
   };
 
   /// Call audio focus callbacks to notify of audio focus changes
   /// \param channelId AASDK channel ID of affected channel
   /// \param focus Audio focus state
   void updateFocus(aasdk::messenger::ChannelId channelId, aasdk::proto::enums::AudioFocusState_Enum focus) {
-    for (auto &callback : focusCallbacks) {
-      callback(channelId, focus);
+    auto callbacks = focusCallbacks; // copy: a callback may unregister itself
+    for (auto &entry : callbacks) {
+      entry.second(channelId, focus);
     }
   }
 

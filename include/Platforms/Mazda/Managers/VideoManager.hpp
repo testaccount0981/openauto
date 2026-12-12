@@ -18,6 +18,7 @@ class VideoManager: public IVideoManager{
   bool waitsForFocus = false;
   bool currentDisplayMode = false;
   bool hasFocus = false;
+  bool restoreAfterCamera = false; // Android Auto was on screen when the backup camera took over
   std::shared_ptr<com_jci_nativeguictrl_objectProxy> gui;
   void DisplayMode(uint32_t);
 

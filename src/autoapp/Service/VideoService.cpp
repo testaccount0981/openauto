@@ -44,6 +44,10 @@ void VideoService::stop() {
   strand_.dispatch([this, self = this->shared_from_this()]() {
     LOG(INFO) << "[VideoService] stop.";
     videoManager->releaseFocus();
+    if (focusCallbackId_ >= 0) {
+      videoManager->unregisterFocus(focusCallbackId_);
+      focusCallbackId_ = -1;
+    }
   });
 }
 
@@ -62,11 +66,19 @@ void VideoService::resume() {
 void VideoService::onChannelOpenRequest(const aasdk::proto::messages::ChannelOpenRequest &request) {
   LOG(INFO) << "[VideoService] open request, priority: " << request.priority();
   const aasdk::proto::enums::Status::Enum status = aasdk::proto::enums::Status::OK;
-  videoManager->registerFocus([this](bool focus) {
-    if (focus) {
-      sendVideoFocusIndication();
+  if (focusCallbackId_ >= 0) {
+    videoManager->unregisterFocus(focusCallbackId_);
+  }
+  std::weak_ptr<VideoService> weakSelf = this->shared_from_this();
+  focusCallbackId_ = videoManager->registerFocus([weakSelf](bool focus) {
+    // the service may already be gone (previous Android Auto session) - never touch a dead object
+    if (auto self = weakSelf.lock()) {
+      if (focus) {
+        self->sendVideoFocusIndication();
+      } else {
+        self->sendVideoFocusLost();
+      }
     }
-    else { sendVideoFocusLost(); }
   });
   LOG(INFO) << "[VideoService] open status: " << status;
 
@@ -215,6 +227,9 @@ void VideoService::sendVideoFocusLost() {
 
 VideoService::~VideoService() noexcept {
   LOG(DEBUG) << "Video Service Destroyed";
+  if (focusCallbackId_ >= 0) {
+    videoManager->unregisterFocus(focusCallbackId_);
+  }
 }
 
 }
