@@ -35,7 +35,8 @@ HttpManager::HttpManager(IVideoManager::Pointer videosignals)
 
       };
 
-  server.resource["^/takeVideoFocus"]["GET"] =
+  // The Mazda menu app (_androidautoApp.js) sends POST, older callers use GET - accept both.
+  auto takeVideoFocus =
       [this](std::shared_ptr<HttpServer::Response> response, std::shared_ptr<HttpServer::Request> request) {
         SimpleWeb::CaseInsensitiveMultimap header;
         header.emplace("Access-Control-Allow-Origin", "*");
@@ -48,6 +49,8 @@ HttpManager::HttpManager(IVideoManager::Pointer videosignals)
 
         LOG(DEBUG) << "Got /takeVideoFocus call.";
       };
+  server.resource["^/takeVideoFocus"]["GET"] = takeVideoFocus;
+  server.resource["^/takeVideoFocus"]["POST"] = takeVideoFocus;
 
   server.default_resource["GET"] =
       [](std::shared_ptr<HttpServer::Response> response, std::shared_ptr<HttpServer::Request> request) {
