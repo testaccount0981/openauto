@@ -37,7 +37,7 @@ void GSTVideoOutput::spawn_gst() {
   char *const launch[] = {
       (char *) "sh",
       (char *) "-c",
-      (char *) "exec gst-launch fdsrc fd=0 timeout=1000 do-timestamp=true ! queue " \
+      (char *) "exec gst-launch-0.10 fdsrc fd=0 timeout=1000 do-timestamp=true ! queue " \
       "! capsfilter caps=video/x-h264,framerate=30 " \
       "! vpudec low-latency=true framedrop=true framedrop-level-mask=0x200 frame-plus=2 "\
       "!  mfw_v4lsink name=aavideo > /tmp/aa-gst.log 2>&1",
@@ -75,10 +75,10 @@ void GSTVideoOutput::spawn_gst() {
 
 bool GSTVideoOutput::open() {
 
-  //Drop caches before staing new video
-  sync();
-  std::ofstream ofs("/proc/sys/vm/drop_caches");
-  ofs << "3" << std::endl;
+  // No sync()/drop_caches here: dropping the page cache made every pipeline start load GStreamer
+  // and its plugins cold from flash (measured +0.5-0.8 s, plus ~0.3 s for sync) and there is plenty
+  // of free memory. gst-launch-0.10 is called directly: /usr/bin/gst-launch is only a version-selecting
+  // wrapper that initialises GStreamer itself before exec'ing gst-launch-0.10 (measured +1-2.6 s).
 
   if (gstpid == -1) {
 
