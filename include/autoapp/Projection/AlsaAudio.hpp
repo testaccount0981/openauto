@@ -20,6 +20,11 @@
 #include <cstdio>
 #include <alsa/asoundlib.h>
 #include <thread>
+#include <deque>
+#include <string>
+#include <mutex>
+#include <condition_variable>
+#include <vector>
 
 #include <memory>
 #include <aasdk/Messenger/Timestamp.hpp>
@@ -38,6 +43,25 @@ class AlsaAudioOutput : public IAudioOutput {
   const uint32_t sampleSize = 16;
   HANDLE_AACDECODER  decoder = nullptr;
   std::string deviceName;
+
+  // Jitter buffer. The Mazda ALSA chain (plug -> softvol -> route -> softvol -> dmix) forces a 128 ms
+  // buffer whatever latency is requested, and audio from a wireless phone arrives in bursts, so writing
+  // each decoded packet straight to ALSA underran several times a second (audible stutter).
+  // Decoded PCM is queued here and a playback thread feeds ALSA; after a start or an underrun it waits
+  // until prebufferMs of audio is queued before playing again.
+  static constexpr unsigned int prebufferMs = 400;
+  static constexpr unsigned int maxBufferMs = 1000;
+  static constexpr unsigned int flushAfterMs = 120;  // play a short tail (e.g. a nav prompt) if no more data comes
+  std::deque<int16_t> queue_;
+  std::mutex queueMutex_;
+  std::condition_variable queueCv_;
+  std::thread playbackThread_;
+  bool quit_ = false;
+  bool playing_ = false;
+  unsigned long rebufferCount_ = 0;
+  void playbackLoop();
+  snd_pcm_uframes_t alsaBufferSize_ = 0;
+  bool writeToAlsa(const int16_t *data, snd_pcm_uframes_t frames);  // returns true if an underrun happened
  public:
   AlsaAudioOutput(unsigned int channels, unsigned int rate, const char *outDev = "default");
 
@@ -48,7 +72,7 @@ class AlsaAudioOutput : public IAudioOutput {
   void write(aasdk::messenger::Timestamp::ValueType timestamp,
              const aasdk::common::DataConstBuffer &buffer) override;
 
-  void start() override {};
+  void start() override;
 
   void stop() override;
 
