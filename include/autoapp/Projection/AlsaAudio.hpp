@@ -49,7 +49,7 @@ class AlsaAudioOutput : public IAudioOutput {
   // each decoded packet straight to ALSA underran several times a second (audible stutter).
   // Decoded PCM is queued here and a playback thread feeds ALSA; after a start or an underrun it waits
   // until prebufferMs of audio is queued before playing again.
-  static constexpr unsigned int prebufferMs = 400;
+  static constexpr unsigned int prebufferMs = 200;
   static constexpr unsigned int maxBufferMs = 1000;
   static constexpr unsigned int flushAfterMs = 120;  // play a short tail (e.g. a nav prompt) if no more data comes
   std::deque<int16_t> queue_;
