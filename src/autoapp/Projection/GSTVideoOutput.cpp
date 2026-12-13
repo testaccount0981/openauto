@@ -1,6 +1,7 @@
 #include <fstream>
 #include <unistd.h>
 #include <autoapp/Projection/GSTVideoOutput.hpp>
+#include <autoapp/Tuning/RuntimeTuning.hpp>
 #include <easylogging++.h>
 #include <spawn.h>
 #include <regex>
@@ -34,13 +35,21 @@ void GSTVideoOutput::message_handler(asio::error_code errorCode, size_t bytes_tr
 
 void GSTVideoOutput::spawn_gst() {
   posix_spawn_file_actions_t file_actions;
+  // fast_video: gst-launch-0.10 directly; otherwise the /usr/bin/gst-launch version wrapper (+1-2.6 s,
+  // it initialises GStreamer before exec'ing gst-launch-0.10)
+  const char *gstCommand = autoapp::tuning::RuntimeTuning::get().fastVideo
+      ? "exec gst-launch-0.10 fdsrc fd=0 timeout=1000 do-timestamp=true ! queue "
+        "! capsfilter caps=video/x-h264,framerate=30 "
+        "! vpudec low-latency=true framedrop=true framedrop-level-mask=0x200 frame-plus=2 "
+        "!  mfw_v4lsink name=aavideo > /tmp/aa-gst.log 2>&1"
+      : "exec gst-launch fdsrc fd=0 timeout=1000 do-timestamp=true ! queue "
+        "! capsfilter caps=video/x-h264,framerate=30 "
+        "! vpudec low-latency=true framedrop=true framedrop-level-mask=0x200 frame-plus=2 "
+        "!  mfw_v4lsink name=aavideo > /tmp/aa-gst.log 2>&1";
   char *const launch[] = {
       (char *) "sh",
       (char *) "-c",
-      (char *) "exec gst-launch fdsrc fd=0 timeout=1000 do-timestamp=true ! queue " \
-      "! capsfilter caps=video/x-h264,framerate=30 " \
-      "! vpudec low-latency=true framedrop=true framedrop-level-mask=0x200 frame-plus=2 "\
-      "!  mfw_v4lsink name=aavideo > /tmp/aa-gst.log 2>&1",
+      (char *) gstCommand,
       nullptr};
 
   char *const environment[] = {
@@ -75,12 +84,14 @@ void GSTVideoOutput::spawn_gst() {
 
 bool GSTVideoOutput::open() {
 
-  //Drop caches before staing new video
-  // (kept on purpose: starting the pipeline sooner - without this or without the gst-launch wrapper -
-  // made Android Auto media audio silent when AA came up right after the CMU booted)
-  sync();
-  std::ofstream ofs("/proc/sys/vm/drop_caches");
-  ofs << "3" << std::endl;
+  // Original behaviour: sync and drop caches before starting new video (GStreamer then loads cold from
+  // flash, +0.5-1 s). Skipped with fast_video. Tested on the CMU: fast start keeps audio working, also
+  // right after boot (an earlier "silent audio" result was caused by the missing audioActive after a call).
+  if (!autoapp::tuning::RuntimeTuning::get().fastVideo) {
+    sync();
+    std::ofstream ofs("/proc/sys/vm/drop_caches");
+    ofs << "3" << std::endl;
+  }
 
   if (gstpid == -1) {
 

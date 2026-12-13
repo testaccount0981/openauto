@@ -208,6 +208,15 @@ void AudioManager::requestFocus(aasdk::messenger::ChannelId channelId,
       queueLock.unlock();
     } else {
       LOG(DEBUG) << "Stream already had focus";
+      // The phone asks for focus whenever it (re)starts playback. Report the stream active again too, so a
+      // stream that the Mazda audio manager still considers inactive is never left muted.
+      {
+        json activeargs = {
+            {"sessionId", streams[channelId]->id},
+            {"playing", true}
+        };
+        AudioProxy->Request("audioActive", activeargs.dump());
+      }
       switch (channelId) {
         case aasdk::messenger::ChannelId::MEDIA_AUDIO:
           updateFocus(channelId, AudioFocusState::GAIN);

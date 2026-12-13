@@ -1,5 +1,6 @@
 #include "Platforms/Mazda/Managers/VideoManager.hpp"
 #include "easylogging++.h"
+#include "autoapp/Tuning/RuntimeTuning.hpp"
 #include <unistd.h>
 
 VideoManager::VideoManager(std::shared_ptr<DBus::Connection> session_connection) : dbusConnection(std::move(
@@ -36,9 +37,13 @@ void VideoManager::requestFocus() {
       return;
     }
     if (waitsForFocus) {
-      // need to wait for a second (maybe less but 100ms is too early) to make sure
-      // the CMU has already changed the surface from backup camera to opera
-      sleep(1);
+      // wait to make sure the CMU has already changed the surface from backup camera to opera
+      // (100 ms is too early; 1 s is the original value, 0.5 s with fast_video)
+      if (autoapp::tuning::RuntimeTuning::get().fastVideo) {
+        usleep(500000);
+      } else {
+        sleep(1);
+      }
       waitsForFocus = false;
     }
     LOG(DEBUG) << "Setting focus";

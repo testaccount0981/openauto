@@ -1,4 +1,6 @@
 #include <autoapp/Projection/AlsaAudio.hpp>
+#include <autoapp/Tuning/RuntimeTuning.hpp>
+#include <algorithm>
 #include <easylogging++.h>
 
 namespace autoapp::projection {
@@ -32,6 +34,7 @@ bool AlsaAudioOutput::open() {
     decoder = aacDecoder_Open(TT_MP4_ADTS, 1);
   }
 
+  prebufferMs = autoapp::tuning::RuntimeTuning::get().audioBufferMs;
   if (!playbackThread_.joinable()) {
     playbackThread_ = std::thread([this]() { this->playbackLoop(); });
   }
@@ -130,7 +133,7 @@ bool AlsaAudioOutput::writeToAlsa(const int16_t *data, snd_pcm_uframes_t frames)
 
 void AlsaAudioOutput::playbackLoop() {
   const size_t chunkFrames = 512;
-  const size_t prebufferSamples = static_cast<size_t>(_rate) * prebufferMs / 1000 * _channels;
+  const size_t prebufferSamples = std::max<size_t>(_channels, static_cast<size_t>(_rate) * prebufferMs / 1000 * _channels);
   std::vector<int16_t> chunk;
   chunk.reserve(chunkFrames * _channels);
 
