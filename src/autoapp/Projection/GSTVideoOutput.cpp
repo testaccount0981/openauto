@@ -75,12 +75,12 @@ void GSTVideoOutput::spawn_gst() {
 
 bool GSTVideoOutput::open() {
 
-  // No sync()/drop_caches here: dropping the page cache made every pipeline start load GStreamer
-  // and its plugins cold from flash (measured +0.5-0.8 s, plus ~0.3 s for sync) and there is plenty
-  // of free memory.
-  // Note: /usr/bin/gst-launch is a version-selecting wrapper that initialises GStreamer before exec'ing
-  // gst-launch-0.10 (+1-2.6 s). Calling gst-launch-0.10 directly was tried and made Android Auto media
-  // audio silent on the CMU (audio focus granted, PCM running), so the wrapper stays for now.
+  //Drop caches before staing new video
+  // (kept on purpose: starting the pipeline sooner - without this or without the gst-launch wrapper -
+  // made Android Auto media audio silent when AA came up right after the CMU booted)
+  sync();
+  std::ofstream ofs("/proc/sys/vm/drop_caches");
+  ofs << "3" << std::endl;
 
   if (gstpid == -1) {
 

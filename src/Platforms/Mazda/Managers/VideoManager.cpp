@@ -36,9 +36,9 @@ void VideoManager::requestFocus() {
       return;
     }
     if (waitsForFocus) {
-      // wait to make sure the CMU has already changed the surface from backup camera to opera
-      // (100 ms is too early; 1 s was the original value)
-      usleep(500000);
+      // need to wait for a second (maybe less but 100ms is too early) to make sure
+      // the CMU has already changed the surface from backup camera to opera
+      sleep(1);
       waitsForFocus = false;
     }
     LOG(DEBUG) << "Setting focus";
