@@ -38,6 +38,14 @@ void AudioManager::onAudioFocusChange(json result, Stream *stream) {
     LOG(DEBUG) << "Stream " << stream->id << ": " << stream->name << " Focus Temporarily Lost";
   } else if (focus == "gained") {
     stream->focus = true;
+    // Focus comes back after a transient loss (e.g. a phone call). We reported audioActive=false when it was
+    // lost, so report it active again - otherwise the Mazda audio manager keeps the stream muted although
+    // focus is "gained" and PCM data keeps flowing (no AA media audio after a call until AA reconnects).
+    json activeargs = {
+        {"sessionId", stream->id},
+        {"playing", true}
+    };
+    AudioProxy->Request("audioActive", activeargs.dump());
     switch (stream->channelId) {
       case aasdk::messenger::ChannelId::MEDIA_AUDIO:
         updateFocus(stream->channelId, AudioFocusState::GAIN);
